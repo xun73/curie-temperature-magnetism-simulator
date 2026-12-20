@@ -1,5 +1,9 @@
 # 居里溫度與磁性微觀模擬
 
+[中文說明](#中文說明)｜[English](#english)
+
+## 中文說明
+
 互動式網頁教材，用原子磁矩與磁疇的變化，呈現鐵磁性材料在居里溫度上下的磁性行為。
 
 ## 線上使用
@@ -48,3 +52,58 @@
 - HTML、CSS、原生 JavaScript
 - Tailwind CSS CDN
 - 無需建置流程或後端服務
+
+---
+
+## English
+
+# Curie Temperature and Microscopic Magnetism Simulation
+
+An interactive educational webpage that illustrates how atomic magnetic moments and magnetic domains change when a ferromagnetic material crosses its Curie temperature.
+
+## Live Demo
+
+**[Open the simulation](https://xun73.github.io/curie-temperature-magnetism-simulator/)**
+
+No installation is required. The interface automatically selects Chinese or English based on the browser language, and the language can also be changed using the button in the upper-right corner.
+
+## How to Use
+
+1. **Heat Up:** Raise the material above its Curie temperature and observe thermal agitation disrupting the ordered magnetic moments.
+2. **2A — Cool Down Without an External Field:** Observe neighboring moments form small magnetic domains whose different orientations largely cancel one another.
+3. **2B — Cool Down With an External Field B:** Adjust the field strength and direction, then observe more domains favor the field direction and increase the net magnetization.
+4. **Reset:** Return to the initial low-temperature, strongly magnetized state.
+
+## Features
+
+- 450 arrows representing atomic magnetic moments
+- Random thermal fluctuations above the Curie temperature
+- Small, irregular magnetic domains below the Curie temperature
+- Adjustable external-field strength and four field directions
+- External bar-magnet visualization with N and S poles
+- Real-time net-magnetization percentage
+- Responsive layout for desktop and mobile devices
+- Chinese and English interfaces with browser-language detection
+- Support for `prefers-reduced-motion`
+
+## Model Description and Limitations
+
+This simulation is a simplified conceptual model for teaching:
+
+- Each arrow represents an atomic magnetic moment.
+- Above the Curie temperature `T_C`, disordered and fluctuating moments represent the paramagnetic state.
+- Below `T_C`, groups of approximately 3×3 neighboring moments represent small magnetic domains.
+- Without an external field, differently oriented domains approximately cancel one another. With an external field, some domains favor the field direction.
+- Real magnetic domains do not form fixed square blocks. Their shapes, sizes, and evolution depend on crystal structure, defects, stress, domain-wall energy, hysteresis, and other factors.
+
+The tool is intended to explain the conceptual relationship among Curie temperature, magnetic domains, and macroscopic magnetization. It is not a quantitative material simulation.
+
+## Local Use
+
+Download `index.html` and open it in a modern browser. Tailwind CSS and Google Fonts are loaded from CDNs, so an internet connection is required for the complete styling.
+
+## Technology
+
+- HTML, CSS, and vanilla JavaScript
+- Tailwind CSS CDN
+- No build process or backend required
