@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="title">居里溫度與磁性微觀模擬</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 使用 Inter 字體 */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f9;
+            overflow-x: hidden;
+        }
+        /* 整個微觀結構的容器，代表材料本身 */
+        .dipole-container {
+            width: 100%;
+            height: 100%; /* 佔滿父容器 */
+            display: grid;
+            grid-template-columns: repeat(30, minmax(0, 1fr));
+            grid-template-rows: repeat(15, minmax(0, 1fr));
+            background-color: #fff;
+            overflow: hidden;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.05); /* 內部陰影 */
+        }
+        .dipole {
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.5s ease-out;
+            font-size: clamp(10px, 3vw, 28px); /* 恢復原本字級 */
+        }
+        .dipole-arrow {
+            color: #3b82f6; /* 藍色，代表磁矩 */
+            transition: color 0.3s, transform 0.1s;
+            line-height: 1;
+            --arrow-length: 0.65; /* 保留箭頭字級，縮短箭身並留出少量間隔 */
+        }
+        /* 高溫下的振動效果：隨機轉動 */
+        .hot .dipole-arrow {
+            animation: randomRotate 0.2s infinite; /* 更快的隨機轉動 */
+        }
+
+        @keyframes randomRotate {
+            0% { transform: rotate(var(--initial-angle, 0deg)) scaleX(var(--arrow-length)); }
+            25% { transform: rotate(calc(var(--initial-angle, 0deg) + var(--rotate-offset-1))) scaleX(var(--arrow-length)); }
+            50% { transform: rotate(calc(var(--initial-angle, 0deg) + var(--rotate-offset-2))) scaleX(var(--arrow-length)); }
+            75% { transform: rotate(calc(var(--initial-angle, 0deg) + var(--rotate-offset-3))) scaleX(var(--arrow-length)); }
+            100% { transform: rotate(var(--initial-angle, 0deg)) scaleX(var(--arrow-length)); }
+        }
+        
+        #simulation-container {
+            width: min(792px, 100%);
+            padding: 96px;
+            box-sizing: border-box;
+        }
+
+        #material-outline {
+            width: 100%;
+            aspect-ratio: 2 / 1;
+        }
+        
+        /* N/S 極文字樣式 - 移除固定定位，交給 JS 處理 */
+        #n-pole, #s-pole {
+            position: absolute;
+            text-align: center;
+            font-size: 20px;
+            font-weight: bold;
+            transition: all 0.5s ease-out, opacity 0.5s; /* 讓移動和淡出更平滑 */
+        }
+        #n-pole { color: #dc2626; } /* 紅色 */
+        #s-pole { color: #2563eb; } /* 藍色 */
+
+        /* 外部磁場指示器樣式 */
+        #field-indicator {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+            transition: opacity 0.4s;
+            opacity: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 0.35rem 0.75rem;
+            background: rgba(236, 253, 245, 0.9);
+            border-radius: 9999px;
+            box-shadow: 0 0 14px rgba(0, 180, 0, 0.25);
+            border: 1px dashed #10b981;
+        }
+
+        #field-indicator.opacity-100,
+        #external-magnet.opacity-100 {
+            opacity: 1;
+        }
+
+        /* 外部條形磁鐵：依 B 場方向移到材料四周，N 極朝向材料。 */
+        #external-magnet {
+            position: absolute;
+            z-index: 20;
+            width: 78px;
+            height: 34px;
+            display: flex;
+            opacity: 0;
+            overflow: hidden;
+            border: 3px solid #374151;
+            border-radius: 8px;
+            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.28);
+            transition: opacity 0.4s, transform 0.4s;
+            pointer-events: none;
+        }
+
+        #external-magnet .magnet-pole {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 900;
+            font-size: 17px;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+        }
+
+        #external-magnet .north { background: #dc2626; }
+        #external-magnet .south { background: #2563eb; }
+
+        #external-magnet[data-direction="right"] {
+            left: 0;
+            top: 50%;
+            transform: translate(-12px, -50%);
+            flex-direction: row;
+        }
+        #external-magnet[data-direction="right"].opacity-100 { transform: translate(0, -50%); }
+        #external-magnet[data-direction="right"] .south { order: 1; }
+        #external-magnet[data-direction="right"] .north { order: 2; }
+
+        #external-magnet[data-direction="left"] {
+            right: 0;
+            top: 50%;
+            transform: translate(12px, -50%);
+            flex-direction: row;
+        }
+        #external-magnet[data-direction="left"].opacity-100 { transform: translate(0, -50%); }
+        #external-magnet[data-direction="left"] .north { order: 1; }
+        #external-magnet[data-direction="left"] .south { order: 2; }
+
+        #external-magnet[data-direction="up"] {
+            bottom: 0;
+            left: 50%;
+            width: 34px;
+            height: 78px;
+            transform: translate(-50%, 12px);
+            flex-direction: column;
+        }
+        #external-magnet[data-direction="up"].opacity-100 { transform: translate(-50%, 0); }
+        #external-magnet[data-direction="up"] .north { order: 1; }
+        #external-magnet[data-direction="up"] .south { order: 2; }
+
+        #external-magnet[data-direction="down"] {
+            top: 0;
+            left: 50%;
+            width: 34px;
+            height: 78px;
+            transform: translate(-50%, -12px);
+            flex-direction: column;
+        }
+        #external-magnet[data-direction="down"].opacity-100 { transform: translate(-50%, 0); }
+        #external-magnet[data-direction="down"] .south { order: 1; }
+        #external-magnet[data-direction="down"] .north { order: 2; }
+
+        @media (max-width: 639px) {
+            #simulation-container { padding: 54px; }
+            #external-magnet { width: 38px; height: 22px; border-width: 2px; }
+            #external-magnet .magnet-pole { font-size: 11px; }
+            #external-magnet[data-direction="up"],
+            #external-magnet[data-direction="down"] { width: 22px; height: 38px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        
+        <div class="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center mb-4">
+            <!-- 標題 -->
+            <h1 class="text-2xl sm:text-3xl font-bold text-gray-800">
+                <span data-i18n="title">居里溫度與磁性微觀模擬</span>
+            </h1>
+            <!-- 語言切換按鈕 -->
+            <button id="lang-toggle-btn" onclick="toggleLanguage()" class="px-3 py-1 bg-gray-200 text-gray-800 text-sm font-semibold rounded-full hover:bg-gray-300 transition duration-300">
+                English
+            </button>
+        </div>
+        
+        <p class="text-lg text-gray-600 mb-6">
+            <strong data-i18n="intro_micro_strong">微觀結構：</strong>
+            <span data-i18n="intro_micro_rest">每個藍色箭頭代表一個原子磁矩。</span>
+            <span id="external-field-status" class="font-semibold text-gray-800" aria-live="polite"></span>
+        </p>
+
+        <!-- 狀態顯示區 -->
+        <div class="flex flex-col sm:flex-row justify-between items-center mb-6 p-4 bg-white rounded-lg shadow-md border border-gray-200">
+            <div class="mb-2 sm:mb-0">
+                <p class="text-sm font-medium text-gray-500" data-i18n="temp_label">溫度 (T)</p>
+                <p id="temp-display" class="text-2xl font-extrabold text-green-600">低 (&lt; T_C)</p>
+            </div>
+            <div class="mb-2 sm:mb-0">
+                <p class="text-sm font-medium text-gray-500" data-i18n="mag_state_label">宏觀磁性狀態</p>
+                <p id="mag-display" class="text-2xl font-extrabold text-blue-700">磁鐵 (強磁化)</p>
+            </div>
+            <div>
+                <p class="text-sm font-medium text-gray-500" data-i18n="net_mag_label">淨磁化程度 (Net Magnetization)</p>
+                <div class="flex items-center gap-2">
+                    <div id="net-mag-progress" class="w-48 h-4 bg-gray-200 rounded-full overflow-hidden" role="progressbar" aria-label="淨磁化程度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                        <div id="net-mag-bar" class="h-full bg-green-500 transition-all duration-500" style="width: 100%;"></div>
+                    </div>
+                    <span id="net-mag-value" class="text-sm font-semibold tabular-nums text-gray-700">100%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 模擬區域 - 包含材料和外部磁場指示 -->
+        <div id="simulation-container" class="flex items-center justify-center mb-6 relative mx-auto">
+            
+            <!-- 外部條形磁鐵：N 極朝向材料 -->
+            <div id="external-magnet" data-direction="right" aria-hidden="true">
+                <span class="magnet-pole north">N</span>
+                <span class="magnet-pole south">S</span>
+            </div>
+
+            <!-- 材料內的磁場方向提示 -->
+            <div id="field-indicator" class="pointer-events-none">
+                <div class="text-sm font-bold text-green-700" data-i18n="field_indicator">外部 B 場</div>
+                <div id="field-arrow" class="text-4xl text-green-500 transition-transform duration-500 font-extrabold leading-none" style="transform: rotate(0deg);">
+                    →
+                </div>
+            </div>
+
+            <!-- 磁性材料外框 (長方形) -->
+            <div id="material-outline" class="flex items-center justify-center border-4 border-gray-400 rounded-xl overflow-hidden shadow-2xl relative">
+                <!-- N/S 極標籤 (位置由 JS 動態計算) -->
+                <span id="n-pole" class="absolute text-xl font-bold transition-all duration-500 text-red-600">N</span>
+                <span id="s-pole" class="absolute text-xl font-bold transition-all duration-500 text-blue-600">S</span>
+                
+                <!-- 微觀磁矩網格 -->
+                <div id="dipole-grid" class="dipole-container">
+                    <!-- 磁矩將由 JavaScript 渲染 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 控制按鈕區塊 -->
+        <div class="flex flex-wrap gap-4 justify-center mt-8">
+            <button onclick="initDipoles()" class="w-full sm:w-auto px-6 py-3 bg-gray-600 text-white font-semibold rounded-lg shadow-md hover:bg-gray-700 transition duration-300">
+                <span data-i18n="btn_reset">回復初始狀態</span>
+            </button>
+            <button onclick="heatUp()" id="heat-btn" class="w-full sm:w-auto px-6 py-3 bg-red-500 text-white font-semibold rounded-lg shadow-md hover:bg-red-600 transition duration-300 disabled:bg-gray-400">
+                <span data-i18n="btn_heat">1. 加熱</span> (<span data-i18n="temp_high">高溫</span> &gt; T_C)
+            </button>
+            
+            <!-- 2A and 2B buttons stacked vertically -->
+            <div class="flex flex-col gap-4 w-full sm:w-auto">
+                <button onclick="coolDown(false)" id="cool-no-field-btn" class="px-6 py-3 bg-indigo-500 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-600 transition duration-300 disabled:bg-gray-400 w-full">
+                    <span data-i18n="btn_cool_no_field">2A. 降溫 (無外部磁場)</span>
+                </button>
+                
+                <div class="flex flex-col items-center p-3 bg-teal-100 rounded-lg shadow-inner">
+                    <button onclick="coolDown(true)" id="cool-with-field-btn" class="px-6 py-3 bg-teal-500 text-white font-semibold rounded-lg shadow-md hover:bg-teal-600 transition duration-300 disabled:bg-gray-400 w-full">
+                        <span data-i18n="btn_cool_with_field">2B. 降溫 (有外部磁場 B)</span>
+                    </button>
+                    <label for="field-strength-slider" class="mt-2 text-sm text-gray-700"><span data-i18n="field_strength_label">磁場強度:</span> <span id="field-strength-display">中</span></label>
+                    <input type="range" id="field-strength-slider" min="0" max="1" step="0.01" value="0.5" class="w-32 mt-1 accent-teal-500" oninput="updateFieldStrengthDisplay()" aria-label="磁場強度">
+                </div>
+            </div>
+
+            <!-- External Field Direction Controls -->
+            <div class="p-4 bg-gray-100 rounded-lg shadow-inner w-full sm:w-auto">
+                <h4 class="font-semibold mb-2 text-gray-700 text-center" data-i18n="field_dir_title">外部磁場 B 方向</h4>
+                <div id="field-direction-controls" class="grid grid-cols-3 gap-2 text-center text-sm w-36 mx-auto">
+                    <div></div>
+                    <button class="dir-btn p-2 rounded-lg transition bg-white hover:bg-gray-200 shadow" data-direction="up" onclick="setFieldDirection('up')" aria-label="磁場向上" aria-pressed="false">↑</button>
+                    <div></div>
+                    <button class="dir-btn p-2 rounded-lg transition bg-white hover:bg-gray-200 shadow" data-direction="left" onclick="setFieldDirection('left')" aria-label="磁場向左" aria-pressed="false">←</button>
+                    <div class="p-2 text-gray-400 font-bold">B</div>
+                    <button class="dir-btn p-2 rounded-lg transition bg-teal-500 text-white shadow-md" data-direction="right" onclick="setFieldDirection('right')" aria-label="磁場向右" aria-pressed="true">→</button>
+                    <div></div>
+                    <button class="dir-btn p-2 rounded-lg transition bg-white hover:bg-gray-200 shadow" data-direction="down" onclick="setFieldDirection('down')" aria-label="磁場向下" aria-pressed="false">↓</button>
+                    <div></div>
+                </div>
+                <p class="text-xs text-center mt-2 text-gray-500" data-i18n="field_dir_note">當降溫有 B 場時生效</p>
+            </div>
+        </div>
+
+        <!-- 說明區 -->
+        <div class="mt-8 p-6 bg-yellow-50 border-l-4 border-yellow-500 rounded-lg">
+            <h3 class="text-xl font-semibold text-gray-800 mb-2" data-i18n="mech_title">機制說明 (微觀角度)</h3>
+            <ul class="list-disc ml-5 space-y-2 text-gray-700" id="mechanism-list">
+                <!-- Content generated by JS -->
+            </ul>
+
+            <div class="mt-5 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                <h4 class="text-lg font-bold text-blue-900 mb-2" data-i18n="domain_title">特別說明：什麼是磁疇？</h4>
+                <p class="text-gray-700 leading-relaxed" data-i18n="domain_definition">
+                    在居里溫度以下，交換作用會使鄰近原子磁矩在一小塊區域內大致朝向相同方向，這個區域稱為「磁疇」。
+                </p>
+                <ul class="list-disc ml-5 mt-3 space-y-2 text-gray-700">
+                    <li data-i18n="domain_point_1">每個磁疇本身具有磁化方向，但不同磁疇可能朝向不同方向，因此整體磁性可能互相抵消。</li>
+                    <li data-i18n="domain_point_2">加上外部磁場後，與磁場方向較接近的磁疇較有利，材料的淨磁化程度便會提高。</li>
+                    <li data-i18n="domain_point_3">本模擬以相鄰約 3×3 個箭頭代表一個小磁疇。這是教學簡化；真實磁疇的形狀與大小並不固定，並會受到晶體結構、缺陷、應力及外部磁場影響。</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GRID_ROWS = 15; // 行數
+        const GRID_COLS = 30; // 列數
+        const NUM_DIPOLES = GRID_ROWS * GRID_COLS;
+        const DOMAIN_SIZE = 3; // 每個磁疇約為 3×3 個磁矩，呈現較細碎的不規則分布
+        const dipoles = [];
+        const gridElement = document.getElementById('dipole-grid');
+        const tempDisplay = document.getElementById('temp-display');
+        const magDisplay = document.getElementById('mag-display');
+        const netMagBar = document.getElementById('net-mag-bar');
+        const netMagProgress = document.getElementById('net-mag-progress');
+        const netMagValue = document.getElementById('net-mag-value');
+        const externalFieldStatus = document.getElementById('external-field-status');
+        const heatBtn = document.getElementById('heat-btn');
+        const coolNoFieldBtn = document.getElementById('cool-no-field-btn');
+        const coolWithFieldBtn = document.getElementById('cool-with-field-btn');
+        
+        const nPole = document.getElementById('n-pole');
+        const sPole = document.getElementById('s-pole');
+        const fieldStrengthSlider = document.getElementById('field-strength-slider');
+        const fieldStrengthDisplay = document.getElementById('field-strength-display');
+        
+        const fieldIndicator = document.getElementById('field-indicator');
+        const fieldArrow = document.getElementById('field-arrow');
+        const externalMagnet = document.getElementById('external-magnet');
+        const dirButtons = document.querySelectorAll('#field-direction-controls .dir-btn');
+        const langToggleBtn = document.getElementById('lang-toggle-btn');
+        const mechanismList = document.getElementById('mechanism-list');
+
+        // 定義磁化狀態的顏色
+        const COLOR_STRONG = 'text-blue-700';
+        const COLOR_WEAK = 'text-orange-500'; // 新增弱磁性顏色
+        const COLOR_DEMAG = 'text-gray-500';
+        
+        // N/S 極顯示的門檻 (從 50 降到 30，使其更容易顯示)
+        const POLE_VISIBILITY_THRESHOLD = 30; 
+        // 磁化強弱的門檻
+        const MAG_STRONG_THRESHOLD = 60;
+        const MAG_WEAK_THRESHOLD = 15;
+
+
+        let isHot = false;
+        let isMagnetized = true;
+        let currentFieldStrength = parseFloat(fieldStrengthSlider.value); // 外部磁場強度 0-1
+        let externalFieldDirection = 'right'; // 初始方向
+        let lastMagnetizationAngle = 0; // 新增：追蹤宏觀磁化的最終角度
+        const browserLanguage = (navigator.languages?.[0] || navigator.language || 'zh-TW').toLowerCase();
+        let currentLang = browserLanguage.startsWith('zh') ? 'zh' : 'en'; // 依瀏覽器語言自動選擇
+        let currentStrengthKey = 'strength_medium';
+        let lastFieldStatus = null; // null 或最近一次降溫結果
+
+        // --- Translation Data ---
+        const translations = {
+            'zh': {
+                'title': '居里溫度與磁性微觀模擬',
+                'intro_micro_strong': '微觀結構：',
+                'intro_micro_rest': '每個藍色箭頭代表一個原子磁矩。',
+                'temp_label': '溫度 (T)',
+                'temp_high': '高溫',
+                'temp_low': '低溫',
+                'mag_state_label': '宏觀磁性狀態',
+                'mag_strong': '磁鐵 (強磁化)',
+                'mag_weak': '弱磁鐵 (弱磁化)',
+                'mag_demag_hot': '失去自發磁化 (順磁性)',
+                'mag_demag_cool': '未磁化 (磁疇方向混亂)',
+                'net_mag_label': '淨磁化程度 (Net Magnetization)',
+                'btn_reset': '回復初始狀態',
+                'btn_heat': '1. 加熱',
+                'btn_cool_no_field': '2A. 降溫 (無外部磁場)',
+                'btn_cool_with_field': '2B. 降溫 (有外部磁場 B)',
+                'field_strength_label': '磁場強度:',
+                'strength_vweak': '非常弱',
+                'strength_weak': '弱',
+                'strength_medium': '中',
+                'strength_strong': '強',
+                'strength_vstrong': '非常強',
+                'field_dir_title': '外部磁場 B 方向',
+                'field_dir_note': '當降溫有外部磁場時生效',
+                'field_indicator': 'B 場方向',
+                'direction_up': '磁場向上',
+                'direction_down': '磁場向下',
+                'direction_left': '磁場向左',
+                'direction_right': '磁場向右',
+                'mech_title': '機制說明 (微觀角度)',
+                'mech_1': '原子磁矩受「交換作用」影響，一致排列 (如右圖)，宏觀上為磁鐵。',
+                'mech_2': '溫度升高，熱能戰勝交換作用，磁矩被隨機打亂，宏觀淨磁矩為零，消磁。',
+                'mech_3': '溫度降低，交換作用恢復，鄰近磁矩形成方向大致一致的「磁疇」；各磁疇方向不同而彼此抵消，因此整體仍未磁化。',
+                'mech_4': '外部磁場 (B) 使更多磁疇傾向沿 B 場方向排列，宏觀上恢復磁性 (再磁化)。您可以調整磁場強度和方向來觀察不同磁化效果。',
+                'domain_title': '特別說明：什麼是磁疇？',
+                'domain_definition': '在居里溫度以下，交換作用會使鄰近原子磁矩在一小塊區域內大致朝向相同方向，這個區域稱為「磁疇」。',
+                'domain_point_1': '每個磁疇本身具有磁化方向，但不同磁疇可能朝向不同方向，因此整體磁性可能互相抵消。',
+                'domain_point_2': '加上外部磁場後，與磁場方向較接近的磁疇較有利，材料的淨磁化程度便會提高。',
+                'domain_point_3': '本模擬以相鄰約 3×3 個箭頭代表一個小磁疇。這是教學簡化；真實磁疇的形狀與大小並不固定，並會受到晶體結構、缺陷、應力及外部磁場影響。',
+                'field_on_status_yes': '（外部磁場 B 引導：是, 強度：{strength}, 方向：{direction}）',
+                'field_on_status_no': '（外部磁場 B 引導：無）',
+                'lang_zh': '中文',
+                'lang_en': 'English'
+            },
+            'en': {
+                'title': 'Curie Temperature and Microscopic Magnetism Simulation',
+                'intro_micro_strong': 'Microscopic structure:',
+                'intro_micro_rest': 'Each blue arrow represents an atomic magnetic moment.',
+                'temp_label': 'Temperature (T)',
+                'temp_high': 'High Temperature',
+                'temp_low': 'Low Temperature',
+                'mag_state_label': 'Macroscopic Magnetic State',
+                'mag_strong': 'Magnet (Strongly Magnetized)',
+                'mag_weak': 'Weak Magnet (Weakly Magnetized)',
+                'mag_demag_hot': 'No Spontaneous Magnetization (Paramagnetic)',
+                'mag_demag_cool': 'Unmagnetized (Random Domains)',
+                'net_mag_label': 'Net Magnetization',
+                'btn_reset': 'Reset to Initial State',
+                'btn_heat': '1. Heat Up',
+                'btn_cool_no_field': '2A. Cool Down (No External Field)',
+                'btn_cool_with_field': '2B. Cool Down (Field from External Magnet)',
+                'field_strength_label': 'Field Strength:',
+                'strength_vweak': 'Very Weak',
+                'strength_weak': 'Weak',
+                'strength_medium': 'Medium',
+                'strength_strong': 'Strong',
+                'strength_vstrong': 'Very Strong',
+                'field_dir_title': 'B-Field Direction from External Magnet',
+                'field_dir_note': 'Active during Cooldown with Field',
+                'field_indicator': 'B-Field Direction',
+                'direction_up': 'Field points up',
+                'direction_down': 'Field points down',
+                'direction_left': 'Field points left',
+                'direction_right': 'Field points right',
+                'mech_title': 'Mechanism Explanation (Microscopic View)',
+                'mech_1': 'Atomic moments are aligned by "exchange interaction" (as shown), resulting in a bulk magnet.',
+                'mech_2': 'Thermal energy overcomes exchange interaction, moments become randomized, net magnetization is zero, demagnetized.',
+                'mech_3': 'Exchange interaction resumes and neighboring moments form locally aligned domains. Without an external field, differently oriented domains cancel, leaving the material unmagnetized.',
+                'mech_4': 'An external magnetic field (B) favors domains aligned with B, restoring bulk magnetization. Adjust its strength and direction to observe the effect.',
+                'domain_title': 'Special Note: What Is a Magnetic Domain?',
+                'domain_definition': 'Below the Curie temperature, exchange interaction causes neighboring atomic magnetic moments within a small region to point in roughly the same direction. This region is called a magnetic domain.',
+                'domain_point_1': 'Each domain has its own magnetization direction, but differently oriented domains can cancel one another, leaving little net magnetization.',
+                'domain_point_2': 'When an external field is applied, domains oriented closer to the field direction become more favorable, increasing the material’s net magnetization.',
+                'domain_point_3': 'In this simulation, each group of approximately 3×3 neighboring arrows represents a small domain. This is a teaching simplification: real domains vary in shape and size and are affected by crystal structure, defects, stress, and external fields.',
+                'field_on_status_yes': '(External field B guide: Yes, Strength: {strength}, Direction: {direction})',
+                'field_on_status_no': '(External field B guide: No)',
+                'lang_zh': '中文',
+                'lang_en': 'English'
+            }
+        };
+
+        // 磁場方向與角度的對應
+        const directionMap = {
+            'right': { angle: 0, text: '→' },
+            'down': { angle: 90, text: '↓' },
+            'left': { angle: 180, text: '←' },
+            'up': { angle: 270, text: '↑' }
+        };
+
+        // --- 語言切換邏輯 ---
+        function updateTextContent() {
+            document.documentElement.lang = currentLang === 'zh' ? 'zh-TW' : 'en';
+
+            // Update simple text elements
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                el.textContent = translations[currentLang][key];
+            });
+
+            // Update button text that has embedded Curie-temperature notation
+            const isZh = currentLang === 'zh';
+            
+            // Heat Button
+            const heatText = translations[currentLang].btn_heat;
+            const tempHighText = translations[currentLang].temp_high;
+            heatBtn.textContent = `${heatText} (${tempHighText} > T_C)`;
+
+            // Mechanism List
+            mechanismList.innerHTML = `
+                <li><strong>${isZh ? '初始狀態' : 'Initial State'}</strong>: ${translations[currentLang].mech_1}</li>
+                <li><strong>${isZh ? '加熱' : 'Heating'} (${isZh ? '> 居里溫度 T_C' : '> Curie Temperature T_C'})</strong>: ${translations[currentLang].mech_2}</li>
+                <li><strong>${isZh ? '降溫 (無場)' : 'Cooldown (No Field)'}</strong>: ${translations[currentLang].mech_3}</li>
+                <li><strong>${isZh ? '降溫 (有場)' : 'Cooldown (With Field)'}</strong>: ${translations[currentLang].mech_4}</li>
+            `;
+
+            // Update the language button text
+            const otherLang = isZh ? 'en' : 'zh';
+            langToggleBtn.textContent = translations[otherLang][`lang_${otherLang}`];
+
+            const directionLabels = {
+                up: 'direction_up', down: 'direction_down',
+                left: 'direction_left', right: 'direction_right'
+            };
+            dirButtons.forEach(btn => {
+                btn.setAttribute('aria-label', translations[currentLang][directionLabels[btn.dataset.direction]]);
+            });
+            fieldStrengthSlider.setAttribute('aria-label', translations[currentLang].field_strength_label.replace(':', ''));
+            netMagProgress.setAttribute('aria-label', translations[currentLang].net_mag_label);
+            
+            // Re-render dynamic content
+            updateFieldStrengthDisplay();
+            updateUI(isHot, isMagnetized);
+            updateExternalFieldStatus();
+        }
+
+        function toggleLanguage() {
+            currentLang = currentLang === 'zh' ? 'en' : 'zh';
+            updateTextContent();
+        }
+
+        // --- 核心模擬函數 ---
+
+        // 設置外部磁場方向和更新 UI
+        function setFieldDirection(direction) {
+            externalFieldDirection = direction;
+            const map = directionMap[direction];
+
+            // 更新按鈕樣式
+            dirButtons.forEach(btn => {
+                const isSelected = btn.dataset.direction === direction;
+                btn.setAttribute('aria-pressed', String(isSelected));
+                if (isSelected) {
+                    btn.classList.add('bg-teal-500', 'text-white', 'shadow-md');
+                    btn.classList.remove('bg-white', 'hover:bg-gray-200');
+                } else {
+                    btn.classList.remove('bg-teal-500', 'text-white', 'shadow-md');
+                    btn.classList.add('bg-white', 'hover:bg-gray-200');
+                }
+            });
+            
+            // 更新指示器箭頭
+            fieldArrow.textContent = '→';
+            fieldArrow.style.transform = `rotate(${map.angle}deg)`;
+            externalMagnet.dataset.direction = direction;
+        }
+
+        function updateExternalFieldStatus() {
+            externalFieldStatus.classList.remove('text-red-500', 'text-teal-600');
+            if (lastFieldStatus?.type === 'with-field') {
+                let statusText = translations[currentLang].field_on_status_yes;
+                statusText = statusText
+                    .replace('{strength}', translations[currentLang][lastFieldStatus.strengthKey])
+                    .replace('{direction}', directionMap[lastFieldStatus.direction].text);
+                externalFieldStatus.textContent = statusText;
+                externalFieldStatus.classList.add('text-teal-600');
+            } else if (lastFieldStatus?.type === 'none') {
+                externalFieldStatus.textContent = translations[currentLang].field_on_status_no;
+                externalFieldStatus.classList.add('text-red-500');
+            } else {
+                externalFieldStatus.textContent = '';
+            }
+        }
+
+        // 讓相鄰磁矩形成可辨識的磁疇，而不是每支箭頭完全獨立隨機。
+        function arrangeDomains(withExternalField) {
+            const domainAngles = new Map();
+            const targetAngle = directionMap[externalFieldDirection].angle;
+            const domainRows = Math.ceil(GRID_ROWS / DOMAIN_SIZE);
+            const domainCols = Math.ceil(GRID_COLS / DOMAIN_SIZE);
+            const domainKeys = [];
+            const naturalAngles = [];
+
+            // 先建立所有小磁疇；方向以相反角度成對產生，使無外場時整體接近抵消。
+            for (let domainRow = 0; domainRow < domainRows; domainRow++) {
+                for (let domainCol = 0; domainCol < domainCols; domainCol++) {
+                    domainKeys.push(`${domainRow}-${domainCol}`);
+                }
+            }
+
+            for (let i = 0; i < domainKeys.length; i += 2) {
+                const angle = Math.random() * 360;
+                naturalAngles.push(angle);
+                if (i + 1 < domainKeys.length) naturalAngles.push((angle + 180) % 360);
+            }
+
+            // 打散相反方向的配對位置，避免畫面出現規則條紋或棋盤排列。
+            for (let i = naturalAngles.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [naturalAngles[i], naturalAngles[j]] = [naturalAngles[j], naturalAngles[i]];
+            }
+
+            domainKeys.forEach((domainKey, index) => {
+                const alignsWithField = withExternalField && Math.random() < currentFieldStrength;
+                domainAngles.set(domainKey, alignsWithField ? targetAngle : naturalAngles[index]);
+            });
+
+            for (let i = 0; i < NUM_DIPOLES; i++) {
+                const row = Math.floor(i / GRID_COLS);
+                const col = i % GRID_COLS;
+                const domainKey = `${Math.floor(row / DOMAIN_SIZE)}-${Math.floor(col / DOMAIN_SIZE)}`;
+
+                // 同一磁疇內保持大致同向，但保留少量熱擾動後的偏差。
+                dipoles[i].angle = domainAngles.get(domainKey) + (Math.random() * 20 - 10);
+            }
+        }
+
+
+        // --- 初始化函數 (現在也是重置函數) ---
+        function initDipoles() {
+            dipoles.length = 0; // 清空陣列
+            gridElement.innerHTML = '';
+            for (let i = 0; i < NUM_DIPOLES; i++) {
+                const angle = 0; // 初始狀態：全部指向 0 度 (一致排列)
+                dipoles.push({ 
+                    angle: angle,
+                    // 調整隨機轉動範圍，使其更劇烈
+                    rotateOffset1: (Math.random() - 0.5) * 360 + 'deg', 
+                    rotateOffset2: (Math.random() - 0.5) * 360 + 'deg',
+                    rotateOffset3: (Math.random() - 0.5) * 360 + 'deg'
+                });
+
+                const dipoleDiv = document.createElement('div');
+                dipoleDiv.className = 'dipole';
+                dipoleDiv.innerHTML = `<span class="dipole-arrow" style="transform: rotate(${angle}deg) scaleX(var(--arrow-length));">→</span>`;
+                gridElement.appendChild(dipoleDiv);
+            }
+            lastMagnetizationAngle = 0; // 初始狀態向右
+            isHot = false;
+            isMagnetized = true;
+            lastFieldStatus = null;
+            fieldIndicator.classList.remove('opacity-100');
+            externalMagnet.classList.remove('opacity-100');
+            setFieldDirection(externalFieldDirection); // 設置初始方向按鈕樣式
+            updateTextContent();
+        }
+
+        // --- 更新 UI 函數 ---
+        function updateUI(hot, mag) {
+            isHot = hot;
+            isMagnetized = mag;
+            
+            const isZh = currentLang === 'zh';
+
+            // Update Temperature Display
+            tempDisplay.textContent = hot ? 
+                `${translations[currentLang].temp_high} (> T_C)` : 
+                `${translations[currentLang].temp_low} (< T_C)`;
+                
+            tempDisplay.classList.toggle('text-red-600', hot);
+            tempDisplay.classList.toggle('text-green-600', !hot);
+            
+            // 計算淨磁化程度
+            let totalX = 0;
+            let totalY = 0;
+            dipoles.forEach(d => {
+                totalX += Math.cos(d.angle * Math.PI / 180);
+                totalY += Math.sin(d.angle * Math.PI / 180);
+            });
+            const netMagnetizationMagnitude = Math.sqrt(totalX*totalX + totalY*totalY);
+            const normalizedNetMag = (netMagnetizationMagnitude / NUM_DIPOLES) * 100;
+
+            // NEW LOGIC for magDisplay based on normalizedNetMag
+            magDisplay.classList.remove(COLOR_STRONG, COLOR_WEAK, COLOR_DEMAG);
+            if (hot) {
+                magDisplay.textContent = translations[currentLang].mag_demag_hot;
+                magDisplay.classList.add(COLOR_DEMAG);
+            } else if (normalizedNetMag > MAG_STRONG_THRESHOLD) {
+                magDisplay.textContent = translations[currentLang].mag_strong;
+                magDisplay.classList.add(COLOR_STRONG);
+            } else if (normalizedNetMag > MAG_WEAK_THRESHOLD) {
+                magDisplay.textContent = translations[currentLang].mag_weak;
+                magDisplay.classList.add(COLOR_WEAK);
+            } else {
+                magDisplay.textContent = translations[currentLang].mag_demag_cool;
+                magDisplay.classList.add(COLOR_DEMAG);
+            }
+
+            netMagBar.style.width = `${normalizedNetMag}%`;
+            const roundedNetMag = Math.round(normalizedNetMag);
+            netMagValue.textContent = `${roundedNetMag}%`;
+            netMagProgress.setAttribute('aria-valuenow', String(roundedNetMag));
+            netMagBar.classList.toggle('bg-green-500', normalizedNetMag > MAG_STRONG_THRESHOLD);
+            netMagBar.classList.toggle('bg-orange-500', normalizedNetMag <= MAG_STRONG_THRESHOLD && normalizedNetMag > MAG_WEAK_THRESHOLD && !hot);
+            netMagBar.classList.toggle('bg-red-500', normalizedNetMag <= MAG_WEAK_THRESHOLD && !hot);
+            netMagBar.classList.toggle('bg-yellow-500', hot);
+            
+            const dipoleElements = gridElement.querySelectorAll('.dipole');
+            dipoleElements.forEach((div, index) => {
+                const arrow = div.querySelector('.dipole-arrow');
+                const dipole = dipoles[index];
+
+                // 核心修復：確保 hot class 正確切換，控制 CSS 動畫
+                div.classList.toggle('hot', hot);
+                
+                div.style.setProperty('--initial-angle', `${dipole.angle}deg`);
+                div.style.setProperty('--rotate-offset-1', dipole.rotateOffset1);
+                div.style.setProperty('--rotate-offset-2', dipole.rotateOffset2);
+                div.style.setProperty('--rotate-offset-3', dipole.rotateOffset3);
+
+                if (!hot) {
+                    // 低溫或重置時，顯式設定 transform 以覆蓋可能的動畫殘留
+                    arrow.style.transform = `rotate(${dipole.angle}deg) scaleX(var(--arrow-length))`;
+                    arrow.style.color = '#3b82f6';
+                } else {
+                    arrow.style.color = '#f87171';
+                }
+            });
+
+            heatBtn.disabled = isHot;
+            coolNoFieldBtn.disabled = !isHot;
+            coolWithFieldBtn.disabled = !isHot;
+            fieldStrengthSlider.disabled = !isHot; // 只有在熱狀態下才能調整外部磁場強度
+            
+            // 使用新的 POLE_VISIBILITY_THRESHOLD
+            const poleOpacity = (normalizedNetMag > POLE_VISIBILITY_THRESHOLD && !hot) ? 1 : 0; 
+            nPole.style.opacity = poleOpacity;
+            sPole.style.opacity = poleOpacity;
+            
+            // N/S POLE POSITIONING LOGIC
+            if (poleOpacity === 1) {
+                const angle = lastMagnetizationAngle;
+                
+                // 重置所有定位屬性
+                nPole.style.top = nPole.style.bottom = nPole.style.left = nPole.style.right = 'auto';
+                sPole.style.top = sPole.style.bottom = sPole.style.left = sPole.style.right = 'auto';
+
+                const poleOffset = '10px'; // 距離邊緣的距離
+                const centerOffset = '50%'; // 邊緣中心點
+                const transformCenter = 'translateY(-50%)'; // 垂直居中
+                const transformCenterH = 'translateX(50%)'; // 水平居中 (用於垂直方向的極點)
+
+                // 根據角度判斷 N/S 極的位置
+                // 角度 0° (向右): N 極在右, S 極在左
+                if (angle === 0) { 
+                    nPole.style.right = poleOffset; nPole.style.top = centerOffset;
+                    nPole.style.transform = transformCenter;
+                    sPole.style.left = poleOffset; sPole.style.top = centerOffset;
+                    sPole.style.transform = transformCenter;
+                // 角度 90° (向下): N 極在下, S 極在上
+                } else if (angle === 90) { 
+                    nPole.style.bottom = poleOffset; nPole.style.right = centerOffset;
+                    nPole.style.transform = transformCenterH;
+                    sPole.style.top = poleOffset; sPole.style.right = centerOffset;
+                    sPole.style.transform = transformCenterH;
+                // 角度 180° (向左): N 極在左, S 極在右
+                } else if (angle === 180) { 
+                    nPole.style.left = poleOffset; nPole.style.top = centerOffset;
+                    nPole.style.transform = transformCenter;
+                    sPole.style.right = poleOffset; sPole.style.top = centerOffset;
+                    sPole.style.transform = transformCenter;
+                // 角度 270° (向上): N 極在上, S 極在下
+                } else if (angle === 270) { 
+                    nPole.style.top = poleOffset; nPole.style.right = centerOffset;
+                    nPole.style.transform = transformCenterH;
+                    sPole.style.bottom = poleOffset; sPole.style.right = centerOffset;
+                    sPole.style.transform = transformCenterH;
+                }
+            }
+            
+        }
+
+        // --- 階段 1: 加熱消磁 ---
+        function heatUp() {
+            if (isHot) return;
+            
+            for (let i = 0; i < NUM_DIPOLES; i++) {
+                // 隨機設置一個方向作為熱振動的中心點
+                dipoles[i].angle = Math.floor(Math.random() * 360); 
+                // 重新生成新的隨機轉動偏移量 (轉動更劇烈)
+                dipoles[i].rotateOffset1 = (Math.random() - 0.5) * 360 + 'deg';
+                dipoles[i].rotateOffset2 = (Math.random() - 0.5) * 360 + 'deg';
+                dipoles[i].rotateOffset3 = (Math.random() - 0.5) * 360 + 'deg';
+            }
+            
+            lastFieldStatus = null;
+            updateExternalFieldStatus();
+            fieldIndicator.classList.remove('opacity-100');
+            externalMagnet.classList.remove('opacity-100');
+            updateUI(true, false);
+        }
+
+        // --- 階段 2: 降溫恢復 ---
+        function coolDown(withExternalField) {
+            if (!isHot) return;
+
+            let newMagnetizedState = false;
+
+            if (withExternalField) {
+                // 情境 2B: 有外部磁場引導
+                const targetAngle = directionMap[externalFieldDirection].angle;
+                
+                // 追蹤最終磁化角度
+                lastMagnetizationAngle = targetAngle;
+
+                // 只顯示外部條形磁鐵，不在材料中央顯示 B 場圓形提示
+                externalMagnet.classList.add('opacity-100');
+
+                arrangeDomains(true);
+                newMagnetizedState = true;
+                lastFieldStatus = {
+                    type: 'with-field',
+                    direction: externalFieldDirection,
+                    strengthKey: currentStrengthKey
+                };
+                
+                // 外部磁鐵持續顯示，直到重新加熱或回復初始狀態。
+
+            } else {
+                // 情境 2A: 無外部磁場引導
+                arrangeDomains(false);
+                newMagnetizedState = false;
+                lastMagnetizationAngle = 0; // 重置或保持0，因為沒有磁化
+                lastFieldStatus = { type: 'none' };
+            }
+
+            updateUI(false, newMagnetizedState);
+            updateExternalFieldStatus();
+        }
+
+        // 更新外部磁場強度顯示
+        function updateFieldStrengthDisplay() {
+            currentFieldStrength = parseFloat(fieldStrengthSlider.value);
+            if (currentFieldStrength < 0.2) currentStrengthKey = "strength_vweak";
+            else if (currentFieldStrength < 0.4) currentStrengthKey = "strength_weak";
+            else if (currentFieldStrength < 0.6) currentStrengthKey = "strength_medium";
+            else if (currentFieldStrength < 0.8) currentStrengthKey = "strength_strong";
+            else currentStrengthKey = "strength_vstrong";
+            
+            fieldStrengthDisplay.textContent = translations[currentLang][currentStrengthKey];
+            fieldStrengthSlider.setAttribute('aria-valuetext', `${Math.round(currentFieldStrength * 100)}% (${translations[currentLang][currentStrengthKey]})`);
+        }
+        
+        // 初始化模擬
+        initDipoles();
+
+    </script>
+</body>
+</html>
