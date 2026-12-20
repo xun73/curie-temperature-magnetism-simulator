@@ -36,8 +36,8 @@
 本模擬是用於概念教學的簡化模型：
 
 - 每支箭頭代表一個原子磁矩。
-- 高於居里溫度 `T_C` 時，使用完全無序且擾動的磁矩表示順磁狀態。
-- 低於 `T_C` 時，以相鄰約 3×3 個磁矩組成一個小型磁疇。
+- 高於居里溫度 `T_c` 時，使用完全無序且擾動的磁矩表示順磁狀態。
+- 低於 `T_c` 時，以相鄰約 3×3 個磁矩組成一個小型磁疇。
 - 無外場時，磁疇方向近似互相抵消；有外場時，部分磁疇會傾向外場方向。
 - 真實磁疇的形狀、尺度與演化會受晶體結構、缺陷、應力、磁疇壁能量及磁滯等因素影響，並非固定的方形區塊。
 
@@ -91,8 +91,8 @@ No installation is required. The interface automatically selects Chinese or Engl
 This simulation is a simplified conceptual model for teaching:
 
 - Each arrow represents an atomic magnetic moment.
-- Above the Curie temperature `T_C`, disordered and fluctuating moments represent the paramagnetic state.
-- Below `T_C`, groups of approximately 3×3 neighboring moments represent small magnetic domains.
+- Above the Curie temperature `T_c`, disordered and fluctuating moments represent the paramagnetic state.
+- Below `T_c`, groups of approximately 3×3 neighboring moments represent small magnetic domains.
 - Without an external field, differently oriented domains approximately cancel one another. With an external field, some domains favor the field direction.
 - Real magnetic domains do not form fixed square blocks. Their shapes, sizes, and evolution depend on crystal structure, defects, stress, domain-wall energy, hysteresis, and other factors.
 

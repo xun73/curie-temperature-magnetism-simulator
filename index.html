@@ -218,7 +218,7 @@
         <div class="flex flex-col sm:flex-row justify-between items-center mb-6 p-4 bg-white rounded-lg shadow-md border border-gray-200">
             <div class="mb-2 sm:mb-0">
                 <p class="text-sm font-medium text-gray-500" data-i18n="temp_label">溫度 (T)</p>
-                <p id="temp-display" class="text-2xl font-extrabold text-green-600">低 (&lt; T_C)</p>
+                <p id="temp-display" class="text-2xl font-extrabold text-green-600">低 (&lt; T_c)</p>
             </div>
             <div class="mb-2 sm:mb-0">
                 <p class="text-sm font-medium text-gray-500" data-i18n="mag_state_label">宏觀磁性狀態</p>
@@ -271,7 +271,7 @@
                 <span data-i18n="btn_reset">回復初始狀態</span>
             </button>
             <button onclick="heatUp()" id="heat-btn" class="w-full sm:w-auto px-6 py-3 bg-red-500 text-white font-semibold rounded-lg shadow-md hover:bg-red-600 transition duration-300 disabled:bg-gray-400">
-                <span data-i18n="btn_heat">1. 加熱</span> (<span data-i18n="temp_high">高溫</span> &gt; T_C)
+                <span data-i18n="btn_heat">1. 加熱</span> (<span data-i18n="temp_high">高溫</span> &gt; T_c)
             </button>
             
             <!-- 2A and 2B buttons stacked vertically -->
@@ -497,12 +497,12 @@
             // Heat Button
             const heatText = translations[currentLang].btn_heat;
             const tempHighText = translations[currentLang].temp_high;
-            heatBtn.textContent = `${heatText} (${tempHighText} > T_C)`;
+            heatBtn.textContent = `${heatText} (${tempHighText} > T_c)`;
 
             // Mechanism List
             mechanismList.innerHTML = `
                 <li><strong>${isZh ? '初始狀態' : 'Initial State'}</strong>: ${translations[currentLang].mech_1}</li>
-                <li><strong>${isZh ? '加熱' : 'Heating'} (${isZh ? '> 居里溫度 T_C' : '> Curie Temperature T_C'})</strong>: ${translations[currentLang].mech_2}</li>
+                <li><strong>${isZh ? '加熱' : 'Heating'} (${isZh ? '> 居里溫度 T_c' : '> Curie Temperature T_c'})</strong>: ${translations[currentLang].mech_2}</li>
                 <li><strong>${isZh ? '降溫 (無場)' : 'Cooldown (No Field)'}</strong>: ${translations[currentLang].mech_3}</li>
                 <li><strong>${isZh ? '降溫 (有場)' : 'Cooldown (With Field)'}</strong>: ${translations[currentLang].mech_4}</li>
             `;
@@ -657,8 +657,8 @@
 
             // Update Temperature Display
             tempDisplay.textContent = hot ? 
-                `${translations[currentLang].temp_high} (> T_C)` : 
-                `${translations[currentLang].temp_low} (< T_C)`;
+                `${translations[currentLang].temp_high} (> T_c)` : 
+                `${translations[currentLang].temp_low} (< T_c)`;
                 
             tempDisplay.classList.toggle('text-red-600', hot);
             tempDisplay.classList.toggle('text-green-600', !hot);
